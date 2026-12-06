@@ -23,6 +23,18 @@ class NullableConverter
     private const DATA_KEYS = ['example', 'examples', 'default', 'enum', 'const'];
 
     /**
+     * Keys whose value maps names to objects (schemas, responses, media types, ...). The names are not keywords:
+     * a property named `default` or the `default` response must still be converted.
+     *
+     * @var array<string>
+     */
+    private const MAP_KEYS = [
+        'properties', 'patternProperties', 'dependentSchemas', '$defs', 'definitions', 'paths', 'webhooks',
+        'responses', 'schemas', 'parameters', 'headers', 'content', 'callbacks', 'links', 'requestBodies',
+        'encoding', 'pathItems',
+    ];
+
+    /**
      * Keys that describe a schema without constraining its values. They stay next to the `oneOf` when a
      * nullable `$ref` or `allOf` is wrapped.
      *
@@ -64,10 +76,27 @@ class NullableConverter
             if (in_array($key, self::DATA_KEYS, true) || str_starts_with($key, 'x-')) {
                 continue;
             }
-            $value->{$key} = $this->convert($item);
+            $value->{$key} = in_array($key, self::MAP_KEYS, true) && $item instanceof stdClass
+                ? $this->convertMap($item)
+                : $this->convert($item);
         }
 
         return $this->convertSchema($value);
+    }
+
+    /**
+     * Converts the members of a name-keyed map, whatever their names.
+     *
+     * @param \stdClass $map Map of names to objects
+     * @return \stdClass
+     */
+    private function convertMap(stdClass $map): stdClass
+    {
+        foreach (get_object_vars($map) as $name => $item) {
+            $map->{$name} = $this->convert($item);
+        }
+
+        return $map;
     }
 
     /**

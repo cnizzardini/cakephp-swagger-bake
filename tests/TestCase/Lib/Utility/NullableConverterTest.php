@@ -90,6 +90,18 @@ class NullableConverterTest extends TestCase
         $this->assertConverted($json, $json);
     }
 
+    public function test_map_members_named_like_data_keys_are_converted(): void
+    {
+        $this->assertConverted(
+            '{"responses": {"default": {"content": {"application/json": {"schema": {"type": "string", "nullable": true}}}}}}',
+            '{"responses": {"default": {"content": {"application/json": {"schema": {"type": ["string", "null"]}}}}}}',
+        );
+        $this->assertConverted(
+            '{"type": "object", "properties": {"default": {"type": "boolean", "nullable": true}, "x-id": {"type": "integer", "nullable": true}}}',
+            '{"type": "object", "properties": {"default": {"type": ["boolean", "null"]}, "x-id": {"type": ["integer", "null"]}}}',
+        );
+    }
+
     public function test_empty_objects_stay_objects(): void
     {
         $this->assertConverted(
