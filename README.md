@@ -85,7 +85,9 @@ bin/cake swagger install
 ### Manual Setup
 
 - Create a base [swagger.yml](assets/swagger.yml) file at `config\swagger.yml`. An example file is provided 
-[here](assets/swagger.yml). 
+[here](assets/swagger.yml). Schemas you define under `components.schemas` are rendered exactly as written, so any 
+OpenAPI / JSON Schema keyword (`additionalProperties`, `oneOf`, OpenAPI 3.1 type arrays such as `[string, 'null']`, 
+etc.) is kept. A schema with the name of an entity takes precedence over the schema generated from that entity.
 
 - Create a [swagger_bake.php](assets/swagger_bake.php) config file at `config/swagger_bake.php` file. See the example 
 file [here](assets/swagger_bake.php) for further explanation. Then just [add a route](#add-route).

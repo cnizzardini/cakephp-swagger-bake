@@ -5,8 +5,10 @@ namespace SwaggerBake\Lib\OpenApi;
 
 use AllowDynamicProperties;
 use JsonSerializable;
+use stdClass;
 use SwaggerBake\Lib\Attribute\OpenApiSchema;
 use SwaggerBake\Lib\Utility\ArrayUtility;
+use SwaggerBake\Lib\Utility\JsonSchemaUtility;
 
 /**
  * Class Schema
@@ -19,6 +21,20 @@ use SwaggerBake\Lib\Utility\ArrayUtility;
 class Schema implements JsonSerializable, SchemaInterface
 {
     use SchemaTrait;
+
+    /**
+     * The schema as written in the base YAML file, see setYamlDefinition().
+     *
+     * @var array|null
+     */
+    private ?array $yamlDefinition = null;
+
+    /**
+     * JSON of the parsed schema when the YAML definition was set, used to detect later modifications.
+     *
+     * @var string|null
+     */
+    private ?string $yamlFingerprint = null;
 
     /**
      * @param string|null $title Title of the schema
@@ -61,16 +77,62 @@ class Schema implements JsonSerializable, SchemaInterface
     }
 
     /**
+     * Schemas defined in the base YAML file render as written, including keywords SwaggerBake doesn't model. If the
+     * schema was modified after parsing (e.g. in an event listener), the modelled keywords are rendered from the
+     * object and the remaining keywords from the YAML definition.
+     *
      * @return array
      */
     public function toArray(): array
+    {
+        $vars = $this->buildArray();
+        if ($this->yamlDefinition === null) {
+            return $vars;
+        }
+
+        $yaml = JsonSchemaUtility::emptyMapsToObjects($this->yamlDefinition);
+        if ($this->fingerprint($vars) === $this->yamlFingerprint) {
+            return $yaml;
+        }
+
+        return array_merge($yaml, $vars);
+    }
+
+    /**
+     * Keeps the schema as written in the base YAML file, so it renders without losing keywords. Call it once the
+     * schema is built from that definition.
+     *
+     * @param array $yamlDefinition The schema as parsed from YAML
+     * @return $this
+     */
+    public function setYamlDefinition(array $yamlDefinition)
+    {
+        $this->yamlDefinition = $yamlDefinition;
+        $this->yamlFingerprint = $this->fingerprint($this->buildArray());
+
+        return $this;
+    }
+
+    /**
+     * @return array|null The schema as written in the base YAML file, or null if it wasn't defined there.
+     */
+    public function getYamlDefinition(): ?array
+    {
+        return $this->yamlDefinition;
+    }
+
+    /**
+     * @return array
+     */
+    private function buildArray(): array
     {
         $vars = get_object_vars($this);
 
         // always unset
         $vars = ArrayUtility::removeKeysMatching(
             $vars,
-            ['name','refEntity','isPublic', 'refPath', 'visibility', 'isCustomSchema',],
+            ['name','refEntity','isPublic', 'refPath', 'visibility', 'isCustomSchema', 'yamlDefinition',
+                'yamlFingerprint',],
         );
 
         // must stay in this order to prevent https://github.com/cnizzardini/cakephp-swagger-bake/issues/30
@@ -97,7 +159,19 @@ class Schema implements JsonSerializable, SchemaInterface
      */
     public function jsonSerialize(): mixed
     {
-        return $this->toArray();
+        $vars = $this->toArray();
+
+        // an empty schema (`{}`) is an object, not a list
+        return $vars === [] && $this->yamlDefinition !== null ? new stdClass() : $vars;
+    }
+
+    /**
+     * @param array $vars Rendered schema
+     * @return string
+     */
+    private function fingerprint(array $vars): string
+    {
+        return (string)json_encode($vars, JSON_PARTIAL_OUTPUT_ON_ERROR);
     }
 
     /**

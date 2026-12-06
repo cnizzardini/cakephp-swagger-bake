@@ -22,16 +22,19 @@ class SchemaFromYamlFactory
      */
     public function create(string $name, array $yml): Schema
     {
+        $definition = $yml;
+        [$type] = SchemaPropertyFromYamlFactory::resolveType($yml['type'] ?? null);
+
         $schema = (new Schema())
             ->setName($name)
             ->setTitle($yml['title'] ?? null)
-            ->setType($yml['type'] ?? '')
+            ->setType($type ?? '')
             ->setDescription($yml['description'] ?? null)
             ->setItems($yml['items'] ?? [])
             ->setAllOf($yml['allOf'] ?? [])
             ->setAnyOf($yml['anyOf'] ?? [])
             ->setOneOf($yml['oneOf'] ?? [])
-            ->setNot($yml['oneOf'] ?? [])
+            ->setNot($yml['not'] ?? [])
             ->setExample($yml['example'] ?? null);
 
         if (isset($yml['xml'])) {
@@ -52,7 +55,7 @@ class SchemaFromYamlFactory
             /*
              * Property is a Schema
              */
-            if (!empty($propertyVar['type']) && $propertyVar['type'] === 'object') {
+            if (SchemaPropertyFromYamlFactory::resolveType($propertyVar['type'] ?? null)[0] === 'object') {
                 $schema->pushProperty(
                     $this->create($propertyName, $propertyVar),
                 );
@@ -66,6 +69,6 @@ class SchemaFromYamlFactory
             }
         }
 
-        return $schema;
+        return $schema->setYamlDefinition($definition);
     }
 }

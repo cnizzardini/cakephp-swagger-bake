@@ -1,0 +1,58 @@
+openapi: 3.1.0
+info:
+  version: 1.0.0
+  title: YAML schemas
+paths: {}
+components:
+  schemas:
+    Holiday:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+      required:
+        - date
+      additionalProperties: false
+    HolidayList:
+      type: object
+      properties:
+        holidays:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/Holiday'
+        note:
+          type: [string, 'null']
+          examples:
+            - Public holidays only
+        count:
+          type: integer
+          minimum: 0
+          maximum: 366
+          exclusiveMinimum: -1
+        source:
+          const: generated
+        tracker:
+          oneOf:
+            - $ref: '#/components/schemas/Holiday'
+            - type: 'null'
+        staff_member:
+          type: object
+          properties:
+            id:
+              type: [integer, 'null']
+            name:
+              type: string
+          required:
+            - id
+            - name
+      required:
+        - holidays
+        - note
+    Anything:
+      type: object
+      properties: {}
+      additionalProperties: true
+    NullableName:
+      type: [string, 'null']
+    Empty: {}
