@@ -20,6 +20,8 @@ class OperationPathParameterRoutesTest extends TestCase
 
     private RouteScanner $routeScanner;
 
+    private Configuration $config;
+
     public function setUp(): void
     {
         parent::setUp();
@@ -39,7 +41,7 @@ class OperationPathParameterRoutesTest extends TestCase
                 ->setMethods(['GET']);
         });
 
-        $config = new Configuration([
+        $this->config = $config = new Configuration([
             'prefix' => '/',
             'yml' => '/config/swagger-bare-bones.yml',
             'json' => '/webroot/swagger.json',
@@ -77,6 +79,28 @@ class OperationPathParameterRoutesTest extends TestCase
                 array_keys($this->routeScanner->getRoutes()),
                 fn(string $name) => str_starts_with($name, 'operationpath:start'),
             )),
+        );
+    }
+
+    public function test_routes_sharing_name_and_template_are_all_kept(): void
+    {
+        Router::reload();
+        Router::createRouteBuilder('/')->scope('/', function (RouteBuilder $builder) {
+            $route = ['controller' => 'OperationPath', 'action' => 'start'];
+            $builder->connect('/operation-path/start', $route)->setMethods(['POST']);
+            $builder->connect('/operation-path/start/{mode}', $route, ['pass' => ['mode']])->setMethods(['POST']);
+            $builder->connect('/operation-path/start/{mode}', $route, ['pass' => ['mode']])->setMethods(['PUT']);
+        });
+
+        $routes = (new RouteScanner(new Router(), $this->config))->getRoutes();
+
+        $this->assertSame(
+            [
+                'operationpath:start',
+                'operationpath:start:operation-path-start-mode',
+                'operationpath:start:operation-path-start-mode:2',
+            ],
+            array_keys($routes),
         );
     }
 

@@ -81,7 +81,8 @@ class RouteScanner
     /**
      * Route names are built from prefix, plugin, controller and action, so several routes to the same action share
      * a name. The route with the shortest template keeps the name, the others get a suffix derived from their
-     * template. The name is also used for the operationId, which must be unique.
+     * template (and a counter when that is taken too, e.g. one route per method on the same template). The name is
+     * also used for the operationId, which must be unique.
      *
      * @param string $name The shared route name
      * @param array<\SwaggerBake\Lib\Route\RouteDecorator> $decorators Routes with this name
@@ -98,7 +99,11 @@ class RouteScanner
         foreach ($decorators as $index => $decorator) {
             if ($index > 0) {
                 $suffix = trim((string)preg_replace('/[^a-z0-9_]+/i', '-', (string)$decorator->getTemplate()), '-');
-                $decorator->setName($name . ':' . strtolower($suffix));
+                $uniqueName = $name . ':' . strtolower($suffix);
+                for ($counter = 2; isset($unique[$uniqueName]); $counter++) {
+                    $uniqueName = $name . ':' . strtolower($suffix) . ':' . $counter;
+                }
+                $decorator->setName($uniqueName);
             }
             $unique[(string)$decorator->getName()] = $decorator;
         }
