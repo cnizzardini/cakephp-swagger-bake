@@ -33,10 +33,17 @@ class SwaggerNullableTest extends TestCase
             ['type' => 'integer'],
             $openApi['components']['schemas']['Film']['properties']['id'],
         );
+        $this->assertSame(
+            [
+                'description' => 'Lead actor',
+                'anyOf' => [['$ref' => '#/components/schemas/Actor'], ['type' => 'null']],
+            ],
+            $openApi['components']['schemas']['Film']['properties']['actor'],
+        );
     }
 
     /**
-     * Builds the document from the base YAML with a `Film` schema that has a nullable `note`.
+     * Builds the document from the base YAML with a `Film` schema that has a nullable `note` and a nullable `actor` reference.
      *
      * @param string $yml Base YAML, relative to the test app
      * @return array
@@ -64,6 +71,8 @@ class SwaggerNullableTest extends TestCase
             ->setProperties([
                 (new SchemaProperty())->setName('id')->setType('integer'),
                 (new SchemaProperty())->setName('note')->setType('string')->setNullable(true),
+                (new SchemaProperty())->setName('actor')->setDescription('Lead actor')
+                    ->setRefEntity('#/components/schemas/Actor')->setNullable(true),
             ]);
         $swagger->setArray($openApi);
 

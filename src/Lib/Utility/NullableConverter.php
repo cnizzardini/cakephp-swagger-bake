@@ -9,40 +9,62 @@ use stdClass;
  * Converts OpenAPI 3.0 `nullable` into OpenAPI 3.1 (JSON Schema) syntax.
  *
  * OpenAPI 3.1 removed the `nullable` keyword. A nullable schema is expressed with a type array
- * (`type: [string, 'null']`) or, for references and compositions, a `{type: 'null'}` alternative.
+ * (`type: [string, 'null']`) or, when other keywords would still reject null, an `anyOf` with a
+ * `{type: 'null'}` alternative.
  *
  * @internal
  */
 class NullableConverter
 {
     /**
-     * Keys whose values are user data, not schemas, and must not be converted.
+     * Keys whose values are literal data or contain no schemas, and must not be converted. Link Objects carry
+     * literal `parameters` and `requestBody` values.
      *
      * @var array<string>
      */
-    private const DATA_KEYS = ['example', 'examples', 'default', 'enum', 'const'];
+    private const SKIPPED_KEYS = ['example', 'examples', 'default', 'enum', 'const', 'links'];
 
     /**
-     * Keys whose value maps names to objects (schemas, responses, media types, ...). The names are not keywords:
-     * a property named `default` or the `default` response must still be converted.
+     * Keys whose value maps names to schemas or OpenAPI objects. The names are not keywords: a property named
+     * `default` or `x-id` must still be converted.
      *
      * @var array<string>
      */
-    private const MAP_KEYS = [
-        'properties', 'patternProperties', 'dependentSchemas', '$defs', 'definitions', 'paths', 'webhooks',
-        'responses', 'schemas', 'parameters', 'headers', 'content', 'callbacks', 'links', 'requestBodies',
-        'encoding', 'pathItems',
+    private const NAME_MAPS = [
+        'properties', 'patternProperties', 'dependentSchemas', '$defs', 'definitions', 'content', 'headers',
+        'encoding', 'callbacks', 'webhooks',
     ];
 
     /**
-     * Keys that describe a schema without constraining its values. They stay next to the `oneOf` when a
-     * nullable `$ref` or `allOf` is wrapped.
+     * OpenAPI objects whose members are names, except `x-` members, which are extensions with literal values.
      *
      * @var array<string>
      */
-    private const ANNOTATION_KEYS = [
+    private const EXTENSIBLE_MAPS = ['paths', 'responses'];
+
+    /**
+     * Members of the Components Object that hold no schemas.
+     *
+     * @var array<string>
+     */
+    private const SKIPPED_COMPONENTS = ['examples', 'links', 'securitySchemes'];
+
+    /**
+     * Keywords that reject null even when `type` allows it. A nullable schema with one of them is wrapped in
+     * `anyOf: [{...}, {type: 'null'}]`.
+     *
+     * @var array<string>
+     */
+    private const WRAPPED_KEYWORDS = ['$ref', 'allOf', 'oneOf', 'const'];
+
+    /**
+     * Keys that stay on the wrapper: annotations, and identifiers or definitions other schemas may point to.
+     *
+     * @var array<string>
+     */
+    private const OUTER_KEYS = [
         'title', 'description', 'example', 'examples', 'default', 'deprecated', 'readOnly', 'writeOnly',
-        'externalDocs', 'xml',
+        'externalDocs', 'xml', '$id', '$anchor', '$dynamicAnchor', '$schema', '$comment', '$defs', 'definitions',
     ];
 
     /**
@@ -53,7 +75,11 @@ class NullableConverter
      */
     public static function isRequiredFor(mixed $openApiVersion): bool
     {
-        return is_string($openApiVersion) && version_compare($openApiVersion, '3.1.0', '>=');
+        if (!is_string($openApiVersion) || !preg_match('/^(\d+)\.(\d+)/', $openApiVersion, $matches)) {
+            return false;
+        }
+
+        return version_compare($matches[1] . '.' . $matches[2], '3.1', '>=');
     }
 
     /**
@@ -73,26 +99,60 @@ class NullableConverter
 
         foreach (get_object_vars($value) as $key => $item) {
             $key = (string)$key;
-            if (in_array($key, self::DATA_KEYS, true) || str_starts_with($key, 'x-')) {
+            if (in_array($key, self::SKIPPED_KEYS, true) || str_starts_with($key, 'x-')) {
                 continue;
             }
-            $value->{$key} = in_array($key, self::MAP_KEYS, true) && $item instanceof stdClass
-                ? $this->convertMap($item)
-                : $this->convert($item);
+            if (!$item instanceof stdClass) {
+                $value->{$key} = $this->convert($item);
+            } elseif ($key === 'components') {
+                $value->{$key} = $this->convertComponents($item);
+            } elseif (in_array($key, self::NAME_MAPS, true)) {
+                $value->{$key} = $this->convertMap($item, false);
+            } elseif (in_array($key, self::EXTENSIBLE_MAPS, true)) {
+                $value->{$key} = $this->convertMap($item, true);
+            } else {
+                $value->{$key} = $this->convert($item);
+            }
         }
 
         return $this->convertSchema($value);
     }
 
     /**
+     * Each member of the Components Object maps component names to objects.
+     *
+     * @param \stdClass $components Components Object
+     * @return \stdClass
+     */
+    private function convertComponents(stdClass $components): stdClass
+    {
+        foreach (get_object_vars($components) as $key => $map) {
+            $key = (string)$key;
+            if (!$map instanceof stdClass || in_array($key, self::SKIPPED_COMPONENTS, true)) {
+                continue;
+            }
+            if (str_starts_with($key, 'x-')) {
+                continue;
+            }
+            $components->{$key} = $this->convertMap($map, false);
+        }
+
+        return $components;
+    }
+
+    /**
      * Converts the members of a name-keyed map, whatever their names.
      *
      * @param \stdClass $map Map of names to objects
+     * @param bool $hasExtensions Whether `x-` members are extensions to leave untouched
      * @return \stdClass
      */
-    private function convertMap(stdClass $map): stdClass
+    private function convertMap(stdClass $map, bool $hasExtensions): stdClass
     {
         foreach (get_object_vars($map) as $name => $item) {
+            if ($hasExtensions && str_starts_with((string)$name, 'x-')) {
+                continue;
+            }
             $map->{$name} = $this->convert($item);
         }
 
@@ -114,28 +174,28 @@ class NullableConverter
             return $schema;
         }
 
-        if (isset($schema->{'$ref'}) || isset($schema->allOf)) {
-            return $this->wrapWithNullAlternative($schema);
-        }
-
-        foreach (['oneOf', 'anyOf'] as $keyword) {
-            if (isset($schema->{$keyword}) && is_array($schema->{$keyword})) {
-                $schema->{$keyword} = $this->withNullAlternative($schema->{$keyword});
+        foreach (self::WRAPPED_KEYWORDS as $keyword) {
+            if (property_exists($schema, $keyword)) {
+                return $this->wrapWithNullAlternative($schema);
             }
         }
-        $this->addNullType($schema);
+        $this->addNullAlternatives($schema);
 
         return $schema;
     }
 
     /**
-     * `type: string` becomes `type: [string, 'null']`, and an enum accepts null.
+     * `type: string` becomes `type: [string, 'null']`, an enum accepts null, and anyOf gets a null alternative.
      *
-     * @param \stdClass $schema Nullable schema
+     * @param \stdClass $schema Nullable schema without keywords that need wrapping
      * @return void
      */
-    private function addNullType(stdClass $schema): void
+    private function addNullAlternatives(stdClass $schema): void
     {
+        if (isset($schema->anyOf) && is_array($schema->anyOf) && !$this->hasNullAlternative($schema->anyOf)) {
+            // anyOf is not exclusive: an extra alternative never rejects a value the others accept
+            $schema->anyOf[] = (object)['type' => 'null'];
+        }
         if (isset($schema->type)) {
             $types = is_array($schema->type) ? $schema->type : [$schema->type];
             if (!in_array('null', $types, true)) {
@@ -149,10 +209,11 @@ class NullableConverter
     }
 
     /**
-     * `{$ref, description}` becomes `{description, oneOf: [{$ref}, {type: 'null'}]}`, since a `$ref` or `allOf`
-     * would still reject null next to a type array.
+     * `{$ref, description}` becomes `{description, anyOf: [{$ref}, {type: 'null'}]}`, since `$ref`, `allOf`,
+     * `oneOf` and `const` would still reject null next to a type array. `anyOf` keeps null valid even when the
+     * original schema already accepts it.
      *
-     * @param \stdClass $schema Nullable schema with `$ref` or `allOf`
+     * @param \stdClass $schema Nullable schema
      * @return \stdClass
      */
     private function wrapWithNullAlternative(stdClass $schema): stdClass
@@ -161,30 +222,29 @@ class NullableConverter
         $constraints = new stdClass();
         foreach (get_object_vars($schema) as $key => $item) {
             $key = (string)$key;
-            if (in_array($key, self::ANNOTATION_KEYS, true) || str_starts_with($key, 'x-')) {
+            if (in_array($key, self::OUTER_KEYS, true) || str_starts_with($key, 'x-')) {
                 $wrapper->{$key} = $item;
             } else {
                 $constraints->{$key} = $item;
             }
         }
-        $wrapper->oneOf = [$constraints, (object)['type' => 'null']];
+        $wrapper->anyOf = [$constraints, (object)['type' => 'null']];
 
         return $wrapper;
     }
 
     /**
-     * @param array<mixed> $alternatives oneOf or anyOf list
-     * @return array<mixed>
+     * @param array<mixed> $alternatives anyOf list
+     * @return bool
      */
-    private function withNullAlternative(array $alternatives): array
+    private function hasNullAlternative(array $alternatives): bool
     {
         foreach ($alternatives as $alternative) {
             if ($alternative instanceof stdClass && ($alternative->type ?? null) === 'null') {
-                return $alternatives;
+                return true;
             }
         }
-        $alternatives[] = (object)['type' => 'null'];
 
-        return $alternatives;
+        return false;
     }
 }
