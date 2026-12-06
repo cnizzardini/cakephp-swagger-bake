@@ -105,7 +105,7 @@ class OperationPathParameter
 
         foreach ($openApiPathParams as $pathParameter) {
             $params = array_filter($this->operation->getParameters(), function ($parameter) use ($pathParameter) {
-                return $parameter->getIn() == 'path' && $pathParameter->name == $parameter->getName();
+                return $parameter->getIn() === 'path' && $pathParameter->name === $parameter->getName();
             });
 
             /*

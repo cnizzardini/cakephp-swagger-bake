@@ -39,6 +39,13 @@ class OperationPathParameterRoutesTest extends TestCase
             )->setMethods(['GET']);
             $builder->connect('/operation-path/with-ref/{id}', $controller + ['action' => 'withRef'], ['pass' => ['id']])
                 ->setMethods(['GET']);
+            $builder->connect('/operation-path/plain/{slug}', $controller + ['action' => 'plain'], ['pass' => ['slug']])
+                ->setMethods(['GET']);
+            $builder->connect(
+                '/operation-path/case/{recordId}',
+                $controller + ['action' => 'caseMismatch'],
+                ['pass' => ['recordId']],
+            )->setMethods(['GET']);
         });
 
         $this->config = $config = new Configuration([
@@ -144,5 +151,85 @@ class OperationPathParameterRoutesTest extends TestCase
         $params = $this->openApi['paths']['/operation-path/with-ref/{id}']['get']['parameters'];
 
         $this->assertSame([['$ref' => '#/components/parameters/RecordId']], $params);
+    }
+
+    public function test_generated_names_do_not_take_other_route_names(): void
+    {
+        Router::reload();
+        Router::createRouteBuilder('/')->scope('/', function (RouteBuilder $builder) {
+            $route = ['controller' => 'OperationPath', 'action' => 'start'];
+            $builder->connect('/operation-path/start', $route)->setMethods(['POST']);
+            $builder->connect('/operation-path/start/{mode}', $route, ['pass' => ['mode']])->setMethods(['POST']);
+            // named "operationpath:start:operation-path-start-mode", the suffixed name of the route above
+            $builder->connect('/operation-path/other', [
+                'prefix' => 'OperationPath',
+                'controller' => 'Start',
+                'action' => 'operation-path-start-mode',
+            ])->setMethods(['GET']);
+        });
+
+        $routes = (new RouteScanner(new Router(), $this->config))->getRoutes();
+
+        $this->assertCount(3, $routes);
+        $this->assertSame(
+            '/operation-path/other',
+            $routes['operationpath:start:operation-path-start-mode']->getTemplate(),
+            'A route keeps its own name',
+        );
+        $this->assertSame(
+            '/operation-path/start/{mode}',
+            $routes['operationpath:start:operation-path-start-mode:2']->getTemplate(),
+        );
+    }
+
+    public function test_generated_names_do_not_depend_on_route_order(): void
+    {
+        $connect = function (array $order): array {
+            Router::reload();
+            Router::createRouteBuilder('/')->scope('/', function (RouteBuilder $builder) use ($order) {
+                $route = ['controller' => 'OperationPath', 'action' => 'start'];
+                $all = [
+                    fn() => $builder->connect('/operation-path/start', $route)->setMethods(['POST']),
+                    fn() => $builder->connect('/operation-path/start/{mode}', $route, ['pass' => ['mode']])
+                        ->setMethods(['POST']),
+                    fn() => $builder->connect('/operation-path/start/{mode}', $route, ['pass' => ['mode']])
+                        ->setMethods(['PUT']),
+                ];
+                foreach ($order as $index) {
+                    $all[$index]();
+                }
+            });
+
+            return array_map(
+                fn($decorator) => $decorator->getTemplate() . ' ' . implode(',', $decorator->getMethods()),
+                (new RouteScanner(new Router(), $this->config))->getRoutes(),
+            );
+        };
+
+        $expected = [
+            'operationpath:start' => '/operation-path/start POST',
+            'operationpath:start:operation-path-start-mode' => '/operation-path/start/{mode} POST',
+            'operationpath:start:operation-path-start-mode:2' => '/operation-path/start/{mode} PUT',
+        ];
+        $this->assertSame($expected, $connect([0, 1, 2]));
+        $this->assertSame($expected, $connect([2, 1, 0]));
+    }
+
+    public function test_template_variables_without_attribute_are_documented(): void
+    {
+        $params = $this->openApi['paths']['/operation-path/plain/{slug}']['get']['parameters'];
+
+        $this->assertCount(1, $params);
+        $this->assertSame('slug', $params[0]['name']);
+        $this->assertSame('path', $params[0]['in']);
+    }
+
+    public function test_path_param_attribute_matches_names_case_sensitively(): void
+    {
+        $params = $this->openApi['paths']['/operation-path/case/{recordId}']['get']['parameters'];
+
+        $this->assertCount(1, $params);
+        $this->assertSame('recordId', $params[0]['name']);
+        $this->assertNotSame('Must not be applied', $params[0]['description'] ?? null);
     }
 }

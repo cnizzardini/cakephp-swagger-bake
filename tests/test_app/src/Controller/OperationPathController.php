@@ -30,4 +30,19 @@ class OperationPathController extends AppController
     public function withRef(?string $id): void
     {
     }
+
+    /**
+     * Has a template variable, but no attribute
+     */
+    public function plain(?string $slug): void
+    {
+    }
+
+    /**
+     * The attribute's name differs from the template variable {recordId} only in case
+     */
+    #[OpenApiPathParam(name: 'recordid', description: 'Must not be applied')]
+    public function caseMismatch(?string $recordId): void
+    {
+    }
 }

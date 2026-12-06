@@ -66,10 +66,15 @@ class RouteScanner
             $routesByName[$route->getName()][] = new RouteDecorator($route);
         }
 
+        // process names in a fixed order, so generated names don't depend on the order routes were connected in
+        ksort($routesByName, SORT_STRING);
+        // every original name is reserved, a generated name must not take another route's name
+        $taken = array_fill_keys(array_map('strval', array_keys($routesByName)), true);
+
         $routes = [];
         foreach ($routesByName as $name => $decorators) {
-            foreach ($this->uniqueNames((string)$name, $decorators) as $uniqueName => $decorator) {
-                $routes[$uniqueName] = $decorator;
+            foreach ($this->uniqueNames((string)$name, $decorators, $taken) as $decorator) {
+                $routes[(string)$decorator->getName()] = $decorator;
             }
         }
 
@@ -86,29 +91,32 @@ class RouteScanner
      *
      * @param string $name The shared route name
      * @param array<\SwaggerBake\Lib\Route\RouteDecorator> $decorators Routes with this name
-     * @return array<string, \SwaggerBake\Lib\Route\RouteDecorator>
+     * @param array<string, bool> $taken Names already in use, generated names are added
+     * @return array<\SwaggerBake\Lib\Route\RouteDecorator>
      */
-    private function uniqueNames(string $name, array $decorators): array
+    private function uniqueNames(string $name, array $decorators, array &$taken): array
     {
-        usort($decorators, function (RouteDecorator $a, RouteDecorator $b): int {
-            return [strlen((string)$a->getTemplate()), $a->getTemplate()]
-                <=> [strlen((string)$b->getTemplate()), $b->getTemplate()];
-        });
+        $key = function (RouteDecorator $decorator): array {
+            $template = (string)$decorator->getTemplate();
+            $methods = $decorator->getMethods();
+            sort($methods);
 
-        $unique = [];
-        foreach ($decorators as $index => $decorator) {
-            if ($index > 0) {
-                $suffix = trim((string)preg_replace('/[^a-z0-9_]+/i', '-', (string)$decorator->getTemplate()), '-');
-                $uniqueName = $name . ':' . strtolower($suffix);
-                for ($counter = 2; isset($unique[$uniqueName]); $counter++) {
-                    $uniqueName = $name . ':' . strtolower($suffix) . ':' . $counter;
-                }
-                $decorator->setName($uniqueName);
+            return [strlen($template), $template, implode(',', $methods)];
+        };
+        usort($decorators, fn(RouteDecorator $a, RouteDecorator $b): int => $key($a) <=> $key($b));
+
+        foreach (array_slice($decorators, 1) as $decorator) {
+            $suffix = trim((string)preg_replace('/[^a-z0-9_]+/i', '-', (string)$decorator->getTemplate()), '-');
+            $base = $name . ':' . strtolower($suffix);
+            $uniqueName = $base;
+            for ($counter = 2; isset($taken[$uniqueName]); $counter++) {
+                $uniqueName = $base . ':' . $counter;
             }
-            $unique[(string)$decorator->getName()] = $decorator;
+            $taken[$uniqueName] = true;
+            $decorator->setName($uniqueName);
         }
 
-        return $unique;
+        return $decorators;
     }
 
     /**
