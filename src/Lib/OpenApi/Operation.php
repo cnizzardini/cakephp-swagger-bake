@@ -214,6 +214,7 @@ class Operation implements JsonSerializable
      */
     public function setParameters(array $parameters)
     {
+        $this->parameters = [];
         foreach ($parameters as $parameter) {
             $this->pushParameter($parameter);
         }

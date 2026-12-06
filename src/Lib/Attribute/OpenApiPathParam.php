@@ -11,6 +11,8 @@ use SwaggerBake\Lib\OpenApi\Schema;
  * Attribute for describing Path Parameter Objects.
  *
  * The name specified for Path Parameter must exist in your existing routes for the path parameter to be applied.
+ * Routes without a matching template variable are left unchanged. With a $ref, the name still selects the route's
+ * path parameter and the parameter is rendered as the $ref only.
  */
 #[Attribute(Attribute::TARGET_METHOD | Attribute::IS_REPEATABLE)]
 class OpenApiPathParam extends AbstractOpenApiParameter
@@ -24,6 +26,7 @@ class OpenApiPathParam extends AbstractOpenApiParameter
      * @param string $example An example. [default: ""]
      * @param bool $allowReserved Allow reserved keywords? [default: false]
      * @param bool $isRequired Is the path parameter required? [default: false]
+     * @param array $enum An enumerated list of accepted values. [default: []]
      */
     public function __construct(
         string $name = '',
@@ -34,6 +37,7 @@ class OpenApiPathParam extends AbstractOpenApiParameter
         string $example = '',
         bool $allowReserved = false,
         bool $isRequired = false,
+        array $enum = [],
     ) {
         parent::__construct(
             name: $name,
@@ -43,6 +47,7 @@ class OpenApiPathParam extends AbstractOpenApiParameter
             description: $description,
             example: $example,
             isRequired: $isRequired,
+            enum: $enum,
             allowReserved: $allowReserved,
         );
     }
@@ -54,7 +59,7 @@ class OpenApiPathParam extends AbstractOpenApiParameter
      */
     public function createParameter(): Parameter
     {
-        return (new Parameter(in: 'path', name: $this->name))
+        return (new Parameter(in: 'path', ref: $this->ref, name: $this->name))
             ->setExample($this->example)
             ->setDescription($this->description)
             ->setAllowReserved($this->allowReserved)
@@ -62,6 +67,7 @@ class OpenApiPathParam extends AbstractOpenApiParameter
             ->setSchema(
                 (new Schema())
                     ->setType($this->type)
+                    ->setEnum($this->enum)
                     ->setFormat($this->format),
             );
     }

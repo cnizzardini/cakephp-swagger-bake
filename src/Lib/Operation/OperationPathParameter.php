@@ -60,12 +60,15 @@ class OperationPathParameter
         $properties = $this->schema instanceof Schema ? $this->schema->getProperties() : [];
 
         foreach ($results as $result) {
-            $id = str_replace([':','{','}'], ['','',''], strtolower($result));
+            // keep the exact template name, the parameter name must match the path (e.g. {isHomeOffice})
+            $id = str_replace([':','{','}'], ['','',''], $result);
+            $property = $properties[$id] ?? $properties[strtolower($id)] ?? null;
 
-            if (isset($properties[$id])) {
-                $type = $properties[$id]->getType();
-                $format = $properties[$id]->getFormat();
-                $description = $properties[$id]->getDescription();
+            $type = $format = $description = null;
+            if ($property !== null) {
+                $type = $property->getType();
+                $format = $property->getFormat();
+                $description = $property->getDescription();
             }
 
             $this->operation->pushParameter(
@@ -102,13 +105,18 @@ class OperationPathParameter
 
         foreach ($openApiPathParams as $pathParameter) {
             $params = array_filter($this->operation->getParameters(), function ($parameter) use ($pathParameter) {
-                return $parameter->getIn() == 'path' && $pathParameter->name == $parameter->getName();
+                return $parameter->getIn() === 'path' && $pathParameter->name === $parameter->getName();
             });
 
-            $keys = array_keys($params);
-            $index = reset($keys);
+            /*
+             * Only modify path parameters of this route. An action can be reachable through several routes, and an
+             * attribute for a variable the route's template doesn't have must not add or replace a parameter.
+             */
+            if (empty($params)) {
+                continue;
+            }
 
-            $parameters[$index] = $pathParameter->createParameter();
+            $parameters[array_key_first($params)] = $pathParameter->createParameter();
         }
 
         $this->operation->setParameters($parameters);
