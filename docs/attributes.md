@@ -290,18 +290,21 @@ class UsersController extends AppController
 ### OpenApiPathParam
 
 Method level attribute for modifying path parameters. This is for modifying existing path parameters only. Path
-parameters must first be defined in your routes file.
+parameters must first be defined in your routes file. `name` must match the route's template variable exactly (e.g.
+`{isHomeOffice}`). When an action is reachable through several routes, the attribute only applies to the routes whose
+template has that variable.
 
-| Attribute     | Type / Default  | OA Spec | Description                 | 
-|---------------|-----------------|---------|-----------------------------|
-| name          | string `""`     | Yes     | Name of the query parameter |
-| ref           | string `""`     | Yes     | Name of the query parameter |
-| type          | string `string` | Yes     | Data type                   |
-| format        | string `""`     | Yes     | Data format                 |
-| description   | string `""`     | Yes     | Description of the parameter |
-| example       | mixed `""`      | Yes     | An example value            |
-| allowReserved | bool `false`    | Yes     | Allow reserved URI characters? |
-| isRequired    | bool `false`    | Yes     | Is the parameter required?  |
+| Attribute     | Type / Default  | OA Spec | Description                                                          | 
+|---------------|-----------------|---------|----------------------------------------------------------------------|
+| name          | string `""`     | Yes     | Name of the path parameter (the route template variable)             |
+| ref           | string `""`     | Yes     | OpenAPI `$ref`; the parameter selected by `name` is rendered as `$ref` |
+| type          | string `string` | Yes     | Data type                                                            |
+| format        | string `""`     | Yes     | Data format                                                          |
+| description   | string `""`     | Yes     | Description of the parameter                                         |
+| example       | mixed `""`      | Yes     | An example value                                                     |
+| allowReserved | bool `false`    | Yes     | Allow reserved URI characters?                                       |
+| isRequired    | bool `false`    | Yes     | Is the parameter required?                                           |
+| enum          | array `[]`      | Yes     | Enumerated list of accepted values                                   |
 
 Example:
 

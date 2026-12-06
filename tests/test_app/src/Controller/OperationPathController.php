@@ -12,4 +12,22 @@ class OperationPathController extends AppController
     {
 
     }
+
+    /**
+     * Reachable through /operation-path/start and /operation-path/start/{mode}
+     */
+    #[OpenApiPathParam(name: 'mode', description: 'Work mode', isRequired: true, enum: ['office', 'home'])]
+    public function start(?string $mode = null): void
+    {
+    }
+
+    #[OpenApiPathParam(name: 'isHomeOffice', type: 'integer', description: 'Home office flag', isRequired: true)]
+    public function camelCase(?string $isHomeOffice): void
+    {
+    }
+
+    #[OpenApiPathParam(name: 'id', ref: '#/components/parameters/RecordId')]
+    public function withRef(?string $id): void
+    {
+    }
 }

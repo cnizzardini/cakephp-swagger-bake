@@ -56,19 +56,54 @@ class RouteScanner
             throw new InvalidArgumentException('route prefix is invalid');
         }
 
-        $routes = [];
+        $routesByName = [];
 
         foreach ($this->router::routes() as $route) {
             if (!$this->isRouteAllowed($route)) {
                 continue;
             }
 
-            $routes[$route->getName()] = new RouteDecorator($route);
+            $routesByName[$route->getName()][] = new RouteDecorator($route);
+        }
+
+        $routes = [];
+        foreach ($routesByName as $name => $decorators) {
+            foreach ($this->uniqueNames((string)$name, $decorators) as $uniqueName => $decorator) {
+                $routes[$uniqueName] = $decorator;
+            }
         }
 
         ksort($routes);
 
         $this->routes = $routes;
+    }
+
+    /**
+     * Route names are built from prefix, plugin, controller and action, so several routes to the same action share
+     * a name. The route with the shortest template keeps the name, the others get a suffix derived from their
+     * template. The name is also used for the operationId, which must be unique.
+     *
+     * @param string $name The shared route name
+     * @param array<\SwaggerBake\Lib\Route\RouteDecorator> $decorators Routes with this name
+     * @return array<string, \SwaggerBake\Lib\Route\RouteDecorator>
+     */
+    private function uniqueNames(string $name, array $decorators): array
+    {
+        usort($decorators, function (RouteDecorator $a, RouteDecorator $b): int {
+            return [strlen((string)$a->getTemplate()), $a->getTemplate()]
+                <=> [strlen((string)$b->getTemplate()), $b->getTemplate()];
+        });
+
+        $unique = [];
+        foreach ($decorators as $index => $decorator) {
+            if ($index > 0) {
+                $suffix = trim((string)preg_replace('/[^a-z0-9_]+/i', '-', (string)$decorator->getTemplate()), '-');
+                $decorator->setName($name . ':' . strtolower($suffix));
+            }
+            $unique[(string)$decorator->getName()] = $decorator;
+        }
+
+        return $unique;
     }
 
     /**
