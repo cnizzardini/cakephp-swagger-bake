@@ -48,6 +48,21 @@ class SchemaPropertyTest extends TestCase
         $this->assertTrue($vars['additionalProperties']);
     }
 
+    public function test_items_without_type_do_not_raise(): void
+    {
+        $vars = (new SchemaProperty())->setItems(['type' => 'object'])->setOneOf([['type' => 'array']])->toArray();
+
+        $this->assertEquals(['type' => 'object'], $vars['items']);
+        $this->assertArrayNotHasKey('type', $vars);
+    }
+
+    public function test_additional_properties_false_is_kept(): void
+    {
+        $vars = (new SchemaProperty('test', 'object'))->setAdditionalProperties(false)->toArray();
+
+        $this->assertFalse($vars['additionalProperties']);
+    }
+
     public function test_enum_properties_is_indexed_numerically(): void
     {
         $vars = (new SchemaProperty())->setEnum(['test' => 'test'])->toArray();

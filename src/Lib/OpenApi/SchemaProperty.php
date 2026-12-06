@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace SwaggerBake\Lib\OpenApi;
 
+use InvalidArgumentException;
 use JsonSerializable;
 use SwaggerBake\Lib\Utility\ArrayUtility;
 
@@ -125,9 +126,23 @@ class SchemaProperty implements JsonSerializable, SchemaInterface
             $vars['enum'] = array_values($vars['enum']);
         }
 
-        if (!empty($vars['items']) && $vars['type'] === 'array' && count($vars['items']) === 1) {
+        return $this->normalizeSubschemas($vars);
+    }
+
+    /**
+     * @param array $vars OpenAPI keywords
+     * @return array
+     */
+    private function normalizeSubschemas(array $vars): array
+    {
+        // An empty schema allows any value, the same as omitting the keyword
+        if (($vars['additionalProperties'] ?? null) === []) {
+            unset($vars['additionalProperties']);
+        }
+
+        if (!empty($vars['items']) && ($vars['type'] ?? null) === 'array' && count($vars['items']) === 1) {
             $item = reset($vars['items']);
-            if (is_array($item) && $item['type'] === 'object') {
+            if (is_array($item) && ($item['type'] ?? null) === 'object') {
                 $vars['items'] = (object)$item;
             }
         }
@@ -389,11 +404,18 @@ class SchemaProperty implements JsonSerializable, SchemaInterface
 
     /**
      * @param array|bool|null $additionalProperties OpenAPI additionalProperties: a schema for the values of a map
-     *      (e.g. `['type' => 'string']` or `['$ref' => '#/components/schemas/Pet']`), true, false, or null to omit it
+     *      (e.g. `['type' => 'string']` or `['$ref' => '#/components/schemas/Pet']`), true, false, or null to omit it.
+     *      An empty array allows any value and is not rendered.
      * @return $this
+     * @throws \InvalidArgumentException When given a list instead of a schema
      */
     public function setAdditionalProperties(array|bool|null $additionalProperties)
     {
+        if (is_array($additionalProperties) && $additionalProperties !== [] && array_is_list($additionalProperties)) {
+            throw new InvalidArgumentException(
+                "additionalProperties must be a schema, e.g. ['type' => 'string'], or a boolean",
+            );
+        }
         $this->additionalProperties = $additionalProperties;
 
         return $this;
