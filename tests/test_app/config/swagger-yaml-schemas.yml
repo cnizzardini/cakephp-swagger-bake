@@ -7,6 +7,7 @@ components:
   schemas:
     Holiday:
       type: object
+      description: A public holiday
       properties:
         date:
           type: string
@@ -56,3 +57,48 @@ components:
     NullableName:
       type: [string, 'null']
     Empty: {}
+    Union:
+      oneOf:
+        - type: string
+        - type: integer
+    Literals:
+      type: object
+      properties:
+        settings:
+          type: object
+          const: {}
+          default: {}
+        choice:
+          enum:
+            - {}
+            - []
+        payload:
+          const:
+            items: []
+            properties: []
+          examples:
+            - not: {}
+        not:
+          type: string
+        items:
+          type: array
+          items: {}
+        nothing:
+          type: 'null'
+        mixed:
+          type: [string, boolean, 'null']
+    BooleanSubschemas:
+      type: object
+      not: false
+      properties:
+        anything: true
+        never: false
+        tuple:
+          type: array
+          items: false
+          prefixItems:
+            - true
+            - type: string
+      additionalProperties: false
+    AnyValue: true
+    NoValue: false

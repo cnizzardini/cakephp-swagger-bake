@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace SwaggerBake\Lib\Schema;
 
 use SwaggerBake\Lib\OpenApi\SchemaProperty;
+use SwaggerBake\Lib\Utility\OpenApiDataType;
 use TypeError;
 
 /**
@@ -28,16 +29,17 @@ class SchemaPropertyFromYamlFactory
         $schemaProperty = (new SchemaProperty())
             ->setName($name)
             ->setType($type)
-            ->setDescription($yaml['description'] ?? null)
-            ->setReadOnly($yaml['readOnly'] ?? false)
-            ->setWriteOnly($yaml['writeOnly'] ?? false)
+            ->setDescription(self::stringOrNull($yaml['description'] ?? null))
+            ->setReadOnly(($yaml['readOnly'] ?? false) === true)
+            ->setWriteOnly(($yaml['writeOnly'] ?? false) === true)
             // a list of required properties belongs to a nested object, not to this property
             ->setRequired(is_bool($yaml['required'] ?? null) && $yaml['required'])
-            ->setEnum($yaml['enum'] ?? [])
+            ->setEnum(self::arrayOrEmpty($yaml['enum'] ?? null))
             ->setExample($yaml['example'] ?? null)
-            ->setItems($yaml['items'] ?? [])
-            ->setRefEntity($yaml['$ref'] ?? null)
-            ->setFormat($yaml['format'] ?? null);
+            // a boolean subschema (OpenAPI 3.1) isn't modelled, it renders from the YAML definition
+            ->setItems(self::arrayOrEmpty($yaml['items'] ?? null))
+            ->setRefEntity(self::stringOrNull($yaml['$ref'] ?? null))
+            ->setFormat(self::stringOrNull($yaml['format'] ?? null));
 
         if ($isNullable) {
             $schemaProperty->setNullable(true);
@@ -81,12 +83,32 @@ class SchemaPropertyFromYamlFactory
      */
     public static function resolveType(mixed $type): array
     {
-        if (!is_array($type)) {
-            return [is_string($type) ? $type : null, false];
+        $types = is_array($type) ? array_values($type) : [$type];
+        $isNullable = in_array('null', $types, true);
+        foreach ($types as $value) {
+            if (is_string($value) && $value !== 'null' && in_array($value, OpenApiDataType::TYPES, true)) {
+                return [$value, $isNullable];
+            }
         }
 
-        $types = array_values(array_filter($type, fn($value) => $value !== 'null'));
+        return [null, $isNullable];
+    }
 
-        return [isset($types[0]) && is_string($types[0]) ? $types[0] : null, in_array('null', $type, true)];
+    /**
+     * @param mixed $value Value from YAML
+     * @return string|null
+     */
+    private static function stringOrNull(mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
+    }
+
+    /**
+     * @param mixed $value Value from YAML
+     * @return array
+     */
+    private static function arrayOrEmpty(mixed $value): array
+    {
+        return is_array($value) ? $value : [];
     }
 }

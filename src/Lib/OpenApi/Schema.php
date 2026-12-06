@@ -7,6 +7,7 @@ use AllowDynamicProperties;
 use JsonSerializable;
 use stdClass;
 use SwaggerBake\Lib\Attribute\OpenApiSchema;
+use SwaggerBake\Lib\Schema\SchemaDefinitionMerger;
 use SwaggerBake\Lib\Utility\ArrayUtility;
 use SwaggerBake\Lib\Utility\JsonSchemaUtility;
 
@@ -23,18 +24,18 @@ class Schema implements JsonSerializable, SchemaInterface
     use SchemaTrait;
 
     /**
-     * The schema as written in the base YAML file, see setYamlDefinition().
+     * The schema as written in the base YAML file (maps as objects), see setYamlDefinition().
      *
-     * @var array|null
+     * @var \stdClass|bool|null
      */
-    private ?array $yamlDefinition = null;
+    private stdClass|bool|null $yamlDefinition = null;
 
     /**
-     * JSON of the parsed schema when the YAML definition was set, used to detect later modifications.
+     * The modelled keywords, normalized, when the YAML definition was set. Later changes are applied against it.
      *
-     * @var string|null
+     * @var mixed
      */
-    private ?string $yamlFingerprint = null;
+    private mixed $yamlSnapshot = null;
 
     /**
      * @param string|null $title Title of the schema
@@ -78,8 +79,9 @@ class Schema implements JsonSerializable, SchemaInterface
 
     /**
      * Schemas defined in the base YAML file render as written, including keywords SwaggerBake doesn't model. If the
-     * schema was modified after parsing (e.g. in an event listener), the modelled keywords are rendered from the
-     * object and the remaining keywords from the YAML definition.
+     * schema was modified after parsing (e.g. in an event listener), only the changed keywords are applied to the
+     * YAML definition: changed values replace it, cleared ones are removed, and changed properties are merged one
+     * by one.
      *
      * @return array
      */
@@ -89,36 +91,43 @@ class Schema implements JsonSerializable, SchemaInterface
         if ($this->yamlDefinition === null) {
             return $vars;
         }
-
-        $yaml = JsonSchemaUtility::emptyMapsToObjects($this->yamlDefinition);
-        if ($this->fingerprint($vars) === $this->yamlFingerprint) {
-            return $yaml;
+        if (is_bool($this->yamlDefinition)) {
+            // `true` accepts anything, like `{}`; `false` accepts nothing, like `{not: {}}`
+            $definition = $this->yamlDefinition ? new stdClass() : (object)['not' => new stdClass()];
+        } else {
+            $definition = JsonSchemaUtility::copy($this->yamlDefinition);
         }
 
-        return array_merge($yaml, $vars);
+        $current = JsonSchemaUtility::normalize($vars);
+        if ($current !== $this->yamlSnapshot) {
+            SchemaDefinitionMerger::apply($definition, (array)$this->yamlSnapshot, (array)$current, $vars);
+        }
+
+        return get_object_vars($definition);
     }
 
     /**
      * Keeps the schema as written in the base YAML file, so it renders without losing keywords. Call it once the
      * schema is built from that definition.
      *
-     * @param array $yamlDefinition The schema as parsed from YAML
+     * @param \stdClass|bool $yamlDefinition The schema as parsed with `Yaml::PARSE_OBJECT_FOR_MAP`, so empty maps
+     *  stay apart from empty lists. A boolean schema (OpenAPI 3.1) renders as written while unmodified.
      * @return $this
      */
-    public function setYamlDefinition(array $yamlDefinition)
+    public function setYamlDefinition(stdClass|bool $yamlDefinition)
     {
-        $this->yamlDefinition = $yamlDefinition;
-        $this->yamlFingerprint = $this->fingerprint($this->buildArray());
+        $this->yamlDefinition = is_bool($yamlDefinition) ? $yamlDefinition : JsonSchemaUtility::copy($yamlDefinition);
+        $this->yamlSnapshot = JsonSchemaUtility::normalize($this->buildArray());
 
         return $this;
     }
 
     /**
-     * @return array|null The schema as written in the base YAML file, or null if it wasn't defined there.
+     * @return \stdClass|bool|null The schema as written in the base YAML file, or null if it wasn't defined there.
      */
-    public function getYamlDefinition(): ?array
+    public function getYamlDefinition(): stdClass|bool|null
     {
-        return $this->yamlDefinition;
+        return JsonSchemaUtility::copy($this->yamlDefinition);
     }
 
     /**
@@ -132,7 +141,7 @@ class Schema implements JsonSerializable, SchemaInterface
         $vars = ArrayUtility::removeKeysMatching(
             $vars,
             ['name','refEntity','isPublic', 'refPath', 'visibility', 'isCustomSchema', 'yamlDefinition',
-                'yamlFingerprint',],
+                'yamlSnapshot',],
         );
 
         // must stay in this order to prevent https://github.com/cnizzardini/cakephp-swagger-bake/issues/30
@@ -160,18 +169,16 @@ class Schema implements JsonSerializable, SchemaInterface
     public function jsonSerialize(): mixed
     {
         $vars = $this->toArray();
+        if ($this->yamlDefinition === null) {
+            return $vars;
+        }
+        $isUnmodified = JsonSchemaUtility::normalize($this->buildArray()) === $this->yamlSnapshot;
+        if (is_bool($this->yamlDefinition) && $isUnmodified) {
+            return $this->yamlDefinition;
+        }
 
         // an empty schema (`{}`) is an object, not a list
-        return $vars === [] && $this->yamlDefinition !== null ? new stdClass() : $vars;
-    }
-
-    /**
-     * @param array $vars Rendered schema
-     * @return string
-     */
-    private function fingerprint(array $vars): string
-    {
-        return (string)json_encode($vars, JSON_PARTIAL_OUTPUT_ON_ERROR);
+        return (object)$vars;
     }
 
     /**
@@ -280,7 +287,8 @@ class Schema implements JsonSerializable, SchemaInterface
 
         if ($property instanceof SchemaProperty && $property->isRequired()) {
             $this->required[$property->getName()] = $property->getName();
-        } elseif (isset($this->required[$property->getName()])) {
+        } elseif ($property instanceof SchemaProperty && isset($this->required[$property->getName()])) {
+            // a nested Schema can't mark itself required, so it keeps the list as it is
             unset($this->required[$property->getName()]);
         }
 
