@@ -43,6 +43,14 @@ abstract class AbstractSchemaProperty
      * @param array $enum An enumerated list of values that can be accepted
      * @param array $items For use with array type only, will be ignored otherwise. See OpenAPI documentation for
      *  setting items on array properties.
+     * @param string|null $ref A $ref to another schema (e.g. #/components/schemas/Pet). The type and format are not
+     *  rendered when set.
+     * @param array $oneOf OpenAPI oneOf, a list of schemas (e.g. [['$ref' => '#/components/schemas/Pet']]). The type
+     *  and format are not rendered when set.
+     * @param array $anyOf OpenAPI anyOf, a list of schemas. The type and format are not rendered when set.
+     * @param array $allOf OpenAPI allOf, a list of schemas. The type and format are not rendered when set.
+     * @param array|bool|null $additionalProperties OpenAPI additionalProperties, the schema of a map's values (use
+     *  with type object), or true/false
      * @SuppressWarnings(PHPMD.ExcessiveParameterList)
      */
     public function __construct(
@@ -73,6 +81,11 @@ abstract class AbstractSchemaProperty
         public readonly ?int $maxProperties = null,
         public readonly array $enum = [],
         public readonly array $items = [],
+        public readonly ?string $ref = null,
+        public readonly array $oneOf = [],
+        public readonly array $anyOf = [],
+        public readonly array $allOf = [],
+        public readonly array|bool|null $additionalProperties = null,
     ) {
     }
 
@@ -86,13 +99,23 @@ abstract class AbstractSchemaProperty
         $schemaProperty = (new SchemaProperty())
             ->setName($this->name)
             ->setDescription($this->description ?? '')
-            ->setType($this->type)
-            ->setFormat($this->format ?? '')
             ->setReadOnly($this->isReadOnly)
             ->setWriteOnly($this->isWriteOnly)
             ->setRequired($this->isRequired)
             ->setEnum($this->enum ?? [])
-            ->setNullable($this->isNullable);
+            ->setNullable($this->isNullable)
+            ->setRefEntity($this->ref)
+            ->setOneOf($this->oneOf)
+            ->setAnyOf($this->anyOf)
+            ->setAllOf($this->allOf)
+            ->setAdditionalProperties($this->additionalProperties);
+
+        // The type defaults to string, which would contradict a reference or composition
+        if (!$this->isReferenceOrComposition()) {
+            $schemaProperty
+                ->setType($this->type)
+                ->setFormat($this->format ?? '');
+        }
 
         if ($schemaProperty->getType() === 'array') {
             $schemaProperty->setItems($this->items ?? []);
@@ -130,5 +153,13 @@ abstract class AbstractSchemaProperty
         }
 
         return $schemaProperty;
+    }
+
+    /**
+     * @return bool
+     */
+    private function isReferenceOrComposition(): bool
+    {
+        return !empty($this->ref) || !empty($this->oneOf) || !empty($this->anyOf) || !empty($this->allOf);
     }
 }

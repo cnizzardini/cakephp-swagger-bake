@@ -26,6 +26,28 @@ class SchemaPropertyTest extends TestCase
         new SchemaProperty('test', 'invalid');
     }
 
+    public function test_composition_and_additional_properties_are_omitted_when_empty(): void
+    {
+        $vars = (new SchemaProperty('test', 'object'))->toArray();
+
+        foreach (['oneOf', 'anyOf', 'allOf', 'additionalProperties', '$ref'] as $key) {
+            $this->assertArrayNotHasKey($key, $vars);
+        }
+    }
+
+    public function test_composition_and_additional_properties_are_rendered(): void
+    {
+        $vars = (new SchemaProperty('test', 'object'))
+            ->setAnyOf([['type' => 'object']])
+            ->setAllOf([['$ref' => '#/components/schemas/Pet']])
+            ->setAdditionalProperties(true)
+            ->toArray();
+
+        $this->assertEquals([['type' => 'object']], $vars['anyOf']);
+        $this->assertEquals([['$ref' => '#/components/schemas/Pet']], $vars['allOf']);
+        $this->assertTrue($vars['additionalProperties']);
+    }
+
     public function test_enum_properties_is_indexed_numerically(): void
     {
         $vars = (new SchemaProperty())->setEnum(['test' => 'test'])->toArray();

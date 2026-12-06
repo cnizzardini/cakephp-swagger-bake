@@ -39,6 +39,9 @@ class SchemaProperty implements JsonSerializable, SchemaInterface
     private array $items = [];
     private ?string $refEntity = null;
     private array $oneOf = [];
+    private array $anyOf = [];
+    private array $allOf = [];
+    private array|bool|null $additionalProperties = null;
 
     /**
      * @param string|null $name Name of the property, this is used for internal storage and must be unique. If not set
@@ -101,14 +104,14 @@ class SchemaProperty implements JsonSerializable, SchemaInterface
             [
                 'format','title','description','multipleOf','minimum','maximum','minLength','maxLength','pattern',
                 'minItems','maxItems','minProperties','maxProperties','items','enum','default','exclusiveMinimum',
-                'exclusiveMaximum','uniqueItems','nullable','type','oneOf',
+                'exclusiveMaximum','uniqueItems','nullable','type','oneOf','anyOf','allOf',
             ],
         );
 
         /*
-         * remove null values
+         * remove null values (additionalProperties: false is meaningful and kept)
          */
-        $vars = ArrayUtility::removeNullValues($vars, ['example']);
+        $vars = ArrayUtility::removeNullValues($vars, ['example', 'additionalProperties']);
 
         /*
          * remove items matching their defaults from OpenAPI
@@ -334,6 +337,64 @@ class SchemaProperty implements JsonSerializable, SchemaInterface
     public function setOneOf(array $oneOf)
     {
         $this->oneOf = $oneOf;
+
+        return $this;
+    }
+
+    /**
+     * @return array
+     */
+    public function getAnyOf(): array
+    {
+        return $this->anyOf;
+    }
+
+    /**
+     * @param array $anyOf OpenAPI anyOf syntax
+     * @return $this
+     */
+    public function setAnyOf(array $anyOf)
+    {
+        $this->anyOf = $anyOf;
+
+        return $this;
+    }
+
+    /**
+     * @return array
+     */
+    public function getAllOf(): array
+    {
+        return $this->allOf;
+    }
+
+    /**
+     * @param array $allOf OpenAPI allOf syntax
+     * @return $this
+     */
+    public function setAllOf(array $allOf)
+    {
+        $this->allOf = $allOf;
+
+        return $this;
+    }
+
+    /**
+     * @return array|bool|null
+     */
+    public function getAdditionalProperties(): array|bool|null
+    {
+        return $this->additionalProperties;
+    }
+
+    /**
+     * @param array|bool|null $additionalProperties OpenAPI additionalProperties: a schema for the values of a map
+     *      (e.g. `['type' => 'string']` or `['$ref' => '#/components/schemas/Pet']`), true, false, or null to omit it
+     * @return $this
+     */
+    public function setAdditionalProperties(array|bool|null $additionalProperties)
+    {
+        $this->additionalProperties = $additionalProperties;
 
         return $this;
     }

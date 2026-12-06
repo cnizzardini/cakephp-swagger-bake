@@ -100,6 +100,11 @@ Method level attribute for adding form data fields. See the OpenAPI documentatio
 | minProperties      | ?integer `null`   | Y        | http://spec.openapis.org/oas/v3.0.3#properties                                                         |
 | maxProperties      | ?integer `null`   | Y        | http://spec.openapis.org/oas/v3.0.3#properties                                                         |
 | enum               | array `[]`        | Y        | An enumerated list of of options for the value                                                         |
+| ref                | ?string `null`    | Y        | A `$ref` to another schema. `type` and `format` are not rendered.                                      |
+| oneOf              | array `[]`        | Y        | A list of schemas the value must match exactly one of. `type` and `format` are not rendered.           |
+| anyOf              | array `[]`        | Y        | A list of schemas the value must match at least one of. `type` and `format` are not rendered.          |
+| allOf              | array `[]`        | Y        | A list of schemas the value must match all of. `type` and `format` are not rendered.                   |
+| additionalProperties | array\|bool\|null `null` | Y | The schema of a map's values (use with `type: 'object'`), or `true`/`false`                         |
 
 Example:
 
@@ -593,6 +598,11 @@ your entity. You can add adhoc attributes as needed and optionally combine with
 | maxProperties      | ?int `null`       | Y          | http://spec.openapis.org/oas/v3.0.3#properties                                                         |
 | enum               | array `[]`        | Y          | An enumerated list of of options for the value                                                         |
 | items              | array `[]`        | Y          | For use with array schema properties.                                                                  |
+| ref                | ?string `null`    | Y          | A `$ref` to another schema, e.g. `#/components/schemas/Pet`. `type` and `format` are not rendered.     |
+| oneOf              | array `[]`        | Y          | A list of schemas the value must match exactly one of. `type` and `format` are not rendered.           |
+| anyOf              | array `[]`        | Y          | A list of schemas the value must match at least one of. `type` and `format` are not rendered.          |
+| allOf              | array `[]`        | Y          | A list of schemas the value must match all of. `type` and `format` are not rendered.                   |
+| additionalProperties | array\|bool\|null `null` | Y | The schema of a map's values (use with `type: 'object'`), or `true`/`false`                         |
 
 ```php
 #[OpenApiSchemaProperty(name: 'example_one', minLength: 5, maxLength: 10)]
@@ -617,6 +627,40 @@ OpenAPI:
         example_virtual_field:
           type: string
           readOnly: true
+```
+
+Reference other schemas, combine them, or describe maps:
+
+```php
+class PetResponse
+{
+    #[OpenApiSchemaProperty(name: 'owner', ref: '#/components/schemas/Person')]
+    public Person $owner;
+
+    #[OpenApiSchemaProperty(
+        name: 'pet',
+        oneOf: [['$ref' => '#/components/schemas/Cat'], ['$ref' => '#/components/schemas/Dog']],
+    )]
+    public Cat|Dog $pet;
+
+    #[OpenApiSchemaProperty(name: 'labels', type: 'object', additionalProperties: ['type' => 'string'])]
+    public array $labels;
+}
+```
+
+OpenAPI:
+
+```yaml
+        owner:
+          $ref: '#/components/schemas/Person'
+        pet:
+          oneOf:
+            - $ref: '#/components/schemas/Cat'
+            - $ref: '#/components/schemas/Dog'
+        labels:
+          type: object
+          additionalProperties:
+            type: string
 ```
 
 ### OpenApiSearch
