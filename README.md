@@ -87,6 +87,10 @@ bin/cake swagger install
 - Create a base [swagger.yml](assets/swagger.yml) file at `config\swagger.yml`. An example file is provided 
 [here](assets/swagger.yml). 
 
+  The `openapi` version in this file decides how nullable schemas are rendered. OpenAPI 3.0 documents use 
+  `nullable: true`. From `openapi: 3.1.0` on, SwaggerBake renders the 3.1 syntax instead: a type array such as 
+  `type: [string, 'null']`, or a `{type: 'null'}` alternative for `$ref`, `allOf`, `oneOf` and `anyOf` schemas.
+
 - Create a [swagger_bake.php](assets/swagger_bake.php) config file at `config/swagger_bake.php` file. See the example 
 file [here](assets/swagger_bake.php) for further explanation. Then just [add a route](#add-route).
 

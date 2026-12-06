@@ -13,6 +13,7 @@ use SwaggerBake\Lib\OpenApi\Path;
 use SwaggerBake\Lib\OpenApi\RequestBody;
 use SwaggerBake\Lib\OpenApi\Schema;
 use SwaggerBake\Lib\Utility\FileUtility;
+use SwaggerBake\Lib\Utility\NullableConverter;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -133,6 +134,9 @@ class Swagger
     /**
      * Returns OpenAPI 3.0 spec as a JSON string
      *
+     * When the base YAML declares OpenAPI 3.1 or later, `nullable` is rendered as 3.1 syntax
+     * (see NullableConverter).
+     *
      * @return string
      */
     public function toString(): string
@@ -143,9 +147,19 @@ class Swagger
             new Event('SwaggerBake.beforeRender', $this),
         );
 
-        $json = json_encode($this->getArray(), $this->config->getJsonOptions());
+        $openApi = $this->getArray();
+        $json = json_encode($openApi, $this->config->getJsonOptions());
         if (!$json) {
             throw new SwaggerBakeRunTimeException('Error converting OpenAPI to JSON.');
+        }
+
+        if (NullableConverter::isRequiredFor($openApi['openapi'] ?? null)) {
+            // Decoding to objects keeps empty JSON objects ({}) apart from empty lists
+            $document = (new NullableConverter())->convert(json_decode($json, false));
+            $json = json_encode($document, $this->config->getJsonOptions());
+            if (!$json) {
+                throw new SwaggerBakeRunTimeException('Error converting OpenAPI to JSON.');
+            }
         }
 
         return $json;

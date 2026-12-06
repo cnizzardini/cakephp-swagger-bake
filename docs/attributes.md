@@ -576,7 +576,7 @@ your entity. You can add adhoc attributes as needed and optionally combine with
 | isWriteOnly        | bool `false`      | Y          | Is the property write only?                                                                            |
 | isRequired         | bool `false`      | Y          | Is the property required?                                                                              |
 | default            | mixed `null`      | Y          | A default value                                                                                        |
-| isNullable         | bool `false`      | Y          | Can the value be null?                                                                                 |
+| isNullable         | bool `false`      | Y          | Can the value be null? Rendered as `type: [..., 'null']` in OpenAPI 3.1 documents.                     |
 | isDeprecated       | bool `false`      | Y          | Is the property deprecated?                                                                            |
 | multipleOf         | ?float `null`     | Y          | The value must be a multiple of this number. For example, if 5 then accepted values are 5, 10, 15 etc. |
 | minimum            | ?float `null`     | Y          | The minimum allowed numeric value                                                                      |
