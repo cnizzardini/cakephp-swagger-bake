@@ -43,6 +43,12 @@ use Cake\Core\Configure;
  * @var string[] $responseContentTypes Array of mime types returned. Can be used if your application returns XML etc...
  *      Default: ['application/json']
  *
+ * @var bool $convertSchemaDialect Render schemas in the syntax of the `openapi` version declared in your base YAML.
+ *      With `openapi: 3.1.0` or later, nullable schemas become type arrays such as `type: [string, 'null']` (or
+ *      `anyOf: [{...}, {type: 'null'}]` around `$ref`, `allOf`, `oneOf` and `const`), and boolean
+ *      `exclusiveMinimum`/`exclusiveMaximum` become numbers. OpenAPI 3.0 documents are not changed.
+ *      Default: false (OpenAPI 3.0 syntax whatever the declared version)
+ *
  * @var string $docType The default doc type. Options are swagger and redoc.
  *      Default: swagger
  *
@@ -76,6 +82,7 @@ return [
             'application/json+ld'
         ],
         'docType' => 'swagger',
+        'convertSchemaDialect' => false,
         'exceptionSchema' => 'Exception',
         'namespaces' => [
             'controllers' => ['\App\\'],
