@@ -16,6 +16,7 @@ use SwaggerBake\Lib\Swagger;
 use SwaggerBake\Test\TestCase\Helper\ReflectionAttributeTrait;
 use SwaggerBakeTest\App\Dto\CustomResponseSchema;
 use SwaggerBakeTest\App\Dto\CustomResponseSchemaAttributesOnly;
+use SwaggerBakeTest\App\Dto\CustomResponseSchemaComposition;
 use SwaggerBakeTest\App\Dto\CustomResponseSchemaPublic;
 
 class OperationResponseSchemaTest extends TestCase
@@ -135,6 +136,25 @@ class OperationResponseSchemaTest extends TestCase
         $this->assertEquals('Paul', $properties['name']->getExample());
         $this->assertEquals('integer', $properties['age']->getType());
         $this->assertEquals(32, $properties['age']->getExample());
+    }
+
+    /**
+     * @return void
+     */
+    public function test_object_with_ref_composition_and_additional_properties(): void
+    {
+        $schema = $this->getSchema(CustomResponseSchemaComposition::class, 'object');
+        $properties = json_decode(json_encode($schema), true)['properties'];
+
+        $this->assertEquals(['$ref' => '#/components/schemas/Employee'], $properties['employee']);
+        $this->assertEquals(
+            ['oneOf' => [['$ref' => '#/components/schemas/Employee'], ['type' => 'string']]],
+            $properties['manager'],
+        );
+        $this->assertEquals(
+            ['type' => 'object', 'additionalProperties' => ['type' => 'string']],
+            $properties['labels'],
+        );
     }
 
     /**

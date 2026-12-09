@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace SwaggerBake\Lib\OpenApi;
 
+use InvalidArgumentException;
 use JsonSerializable;
 use SwaggerBake\Lib\Utility\ArrayUtility;
 
@@ -39,6 +40,9 @@ class SchemaProperty implements JsonSerializable, SchemaInterface
     private array $items = [];
     private ?string $refEntity = null;
     private array $oneOf = [];
+    private array $anyOf = [];
+    private array $allOf = [];
+    private array|bool|null $additionalProperties = null;
 
     /**
      * @param string|null $name Name of the property, this is used for internal storage and must be unique. If not set
@@ -101,14 +105,14 @@ class SchemaProperty implements JsonSerializable, SchemaInterface
             [
                 'format','title','description','multipleOf','minimum','maximum','minLength','maxLength','pattern',
                 'minItems','maxItems','minProperties','maxProperties','items','enum','default','exclusiveMinimum',
-                'exclusiveMaximum','uniqueItems','nullable','type','oneOf',
+                'exclusiveMaximum','uniqueItems','nullable','type','oneOf','anyOf','allOf',
             ],
         );
 
         /*
-         * remove null values
+         * remove null values (additionalProperties: false is meaningful and kept)
          */
-        $vars = ArrayUtility::removeNullValues($vars, ['example']);
+        $vars = ArrayUtility::removeNullValues($vars, ['example', 'additionalProperties']);
 
         /*
          * remove items matching their defaults from OpenAPI
@@ -122,9 +126,23 @@ class SchemaProperty implements JsonSerializable, SchemaInterface
             $vars['enum'] = array_values($vars['enum']);
         }
 
-        if (!empty($vars['items']) && $vars['type'] === 'array' && count($vars['items']) === 1) {
+        return $this->normalizeSubschemas($vars);
+    }
+
+    /**
+     * @param array $vars OpenAPI keywords
+     * @return array
+     */
+    private function normalizeSubschemas(array $vars): array
+    {
+        // An empty schema allows any value, the same as omitting the keyword
+        if (($vars['additionalProperties'] ?? null) === []) {
+            unset($vars['additionalProperties']);
+        }
+
+        if (!empty($vars['items']) && ($vars['type'] ?? null) === 'array' && count($vars['items']) === 1) {
             $item = reset($vars['items']);
-            if (is_array($item) && $item['type'] === 'object') {
+            if (is_array($item) && ($item['type'] ?? null) === 'object') {
                 $vars['items'] = (object)$item;
             }
         }
@@ -334,6 +352,71 @@ class SchemaProperty implements JsonSerializable, SchemaInterface
     public function setOneOf(array $oneOf)
     {
         $this->oneOf = $oneOf;
+
+        return $this;
+    }
+
+    /**
+     * @return array
+     */
+    public function getAnyOf(): array
+    {
+        return $this->anyOf;
+    }
+
+    /**
+     * @param array $anyOf OpenAPI anyOf syntax
+     * @return $this
+     */
+    public function setAnyOf(array $anyOf)
+    {
+        $this->anyOf = $anyOf;
+
+        return $this;
+    }
+
+    /**
+     * @return array
+     */
+    public function getAllOf(): array
+    {
+        return $this->allOf;
+    }
+
+    /**
+     * @param array $allOf OpenAPI allOf syntax
+     * @return $this
+     */
+    public function setAllOf(array $allOf)
+    {
+        $this->allOf = $allOf;
+
+        return $this;
+    }
+
+    /**
+     * @return array|bool|null
+     */
+    public function getAdditionalProperties(): array|bool|null
+    {
+        return $this->additionalProperties;
+    }
+
+    /**
+     * @param array|bool|null $additionalProperties OpenAPI additionalProperties: a schema for the values of a map
+     *      (e.g. `['type' => 'string']` or `['$ref' => '#/components/schemas/Pet']`), true, false, or null to omit it.
+     *      An empty array allows any value and is not rendered.
+     * @return $this
+     * @throws \InvalidArgumentException When given a list instead of a schema
+     */
+    public function setAdditionalProperties(array|bool|null $additionalProperties)
+    {
+        if (is_array($additionalProperties) && $additionalProperties !== [] && array_is_list($additionalProperties)) {
+            throw new InvalidArgumentException(
+                "additionalProperties must be a schema, e.g. ['type' => 'string'], or a boolean",
+            );
+        }
+        $this->additionalProperties = $additionalProperties;
 
         return $this;
     }

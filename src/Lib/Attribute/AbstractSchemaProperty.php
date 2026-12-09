@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace SwaggerBake\Lib\Attribute;
 
+use InvalidArgumentException;
 use SwaggerBake\Lib\OpenApi\SchemaProperty;
 
 /**
@@ -43,6 +44,16 @@ abstract class AbstractSchemaProperty
      * @param array $enum An enumerated list of values that can be accepted
      * @param array $items For use with array type only, will be ignored otherwise. See OpenAPI documentation for
      *  setting items on array properties.
+     * @param string|null $ref A $ref to another schema (e.g. #/components/schemas/Pet). Renders a plain $ref, or
+     *  `allOf: [{$ref}]` when other keywords are rendered next to it (OpenAPI 3.0 ignores siblings of $ref).
+     * @param array $oneOf OpenAPI oneOf, a list of schemas (e.g. [['$ref' => '#/components/schemas/Pet']]).
+     * @param array $anyOf OpenAPI anyOf, a list of schemas.
+     * @param array $allOf OpenAPI allOf, a list of schemas.
+     * @param array|bool|null $additionalProperties OpenAPI additionalProperties, the schema of a map's values (use
+     *  with type object), or true/false. An empty array allows any value and is not rendered.
+     *
+     * With $ref, $oneOf, $anyOf or $allOf, the default type `string` is not rendered; declare another type to render
+     * it (with its format and items) next to them.
      * @SuppressWarnings(PHPMD.ExcessiveParameterList)
      */
     public function __construct(
@@ -73,6 +84,11 @@ abstract class AbstractSchemaProperty
         public readonly ?int $maxProperties = null,
         public readonly array $enum = [],
         public readonly array $items = [],
+        public readonly ?string $ref = null,
+        public readonly array $oneOf = [],
+        public readonly array $anyOf = [],
+        public readonly array $allOf = [],
+        public readonly array|bool|null $additionalProperties = null,
     ) {
     }
 
@@ -86,13 +102,22 @@ abstract class AbstractSchemaProperty
         $schemaProperty = (new SchemaProperty())
             ->setName($this->name)
             ->setDescription($this->description ?? '')
-            ->setType($this->type)
-            ->setFormat($this->format ?? '')
             ->setReadOnly($this->isReadOnly)
             ->setWriteOnly($this->isWriteOnly)
             ->setRequired($this->isRequired)
             ->setEnum($this->enum ?? [])
-            ->setNullable($this->isNullable);
+            ->setNullable($this->isNullable)
+            ->setOneOf(self::schemaList('oneOf', $this->oneOf))
+            ->setAnyOf(self::schemaList('anyOf', $this->anyOf))
+            ->setAllOf(self::schemaList('allOf', $this->allOf))
+            ->setAdditionalProperties($this->additionalProperties);
+
+        // The type defaults to string, which would contradict a reference or composition
+        if ($this->type !== 'string' || !$this->isReferenceOrComposition()) {
+            $schemaProperty
+                ->setType($this->type)
+                ->setFormat($this->format ?? '');
+        }
 
         if ($schemaProperty->getType() === 'array') {
             $schemaProperty->setItems($this->items ?? []);
@@ -129,6 +154,54 @@ abstract class AbstractSchemaProperty
             $schemaProperty->{$setterMethod}($this->{$property});
         }
 
+        if (!empty($this->ref)) {
+            $this->assignRef($schemaProperty, $this->ref);
+        }
+
         return $schemaProperty;
+    }
+
+    /**
+     * A plain $ref when nothing else is rendered, otherwise `allOf: [{$ref}, ...]`: OpenAPI 3.0 ignores the siblings
+     * of a $ref.
+     *
+     * @param \SwaggerBake\Lib\OpenApi\SchemaProperty $schemaProperty The property being created
+     * @param string $ref The $ref
+     * @return void
+     */
+    private function assignRef(SchemaProperty $schemaProperty, string $ref): void
+    {
+        if ($schemaProperty->toArray() === []) {
+            $schemaProperty->setRefEntity($ref);
+
+            return;
+        }
+
+        $schemaProperty->setAllOf(array_merge([['$ref' => $ref]], $schemaProperty->getAllOf()));
+    }
+
+    /**
+     * @param string $keyword oneOf, anyOf or allOf
+     * @param array $schemas The schemas
+     * @return array
+     * @throws \InvalidArgumentException When the schemas are not a list
+     */
+    private static function schemaList(string $keyword, array $schemas): array
+    {
+        if (!array_is_list($schemas)) {
+            throw new InvalidArgumentException(
+                "$keyword must be a list of schemas, e.g. [['\$ref' => '#/components/schemas/Pet']]",
+            );
+        }
+
+        return $schemas;
+    }
+
+    /**
+     * @return bool
+     */
+    private function isReferenceOrComposition(): bool
+    {
+        return !empty($this->ref) || !empty($this->oneOf) || !empty($this->anyOf) || !empty($this->allOf);
     }
 }
