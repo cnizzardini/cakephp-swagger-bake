@@ -87,6 +87,11 @@ bin/cake swagger install
 - Create a base [swagger.yml](assets/swagger.yml) file at `config\swagger.yml`. An example file is provided 
 [here](assets/swagger.yml). 
 
+  For an OpenAPI 3.1 or 3.2 document, set `openapi: 3.1.0` (or `3.2.0`) in this file and enable 
+  `convertSchemaDialect` in `config/swagger_bake.php`. SwaggerBake then renders nullable schemas as type arrays 
+  (`type: [string, 'null']`, or `anyOf: [{...}, {type: 'null'}]` around `$ref`, `allOf`, `oneOf` and `const`) and 
+  boolean `exclusiveMinimum`/`exclusiveMaximum` as numbers, instead of the OpenAPI 3.0 syntax.
+
 - Create a [swagger_bake.php](assets/swagger_bake.php) config file at `config/swagger_bake.php` file. See the example 
 file [here](assets/swagger_bake.php) for further explanation. Then just [add a route](#add-route).
 

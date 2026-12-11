@@ -13,6 +13,7 @@ use SwaggerBake\Lib\OpenApi\Path;
 use SwaggerBake\Lib\OpenApi\RequestBody;
 use SwaggerBake\Lib\OpenApi\Schema;
 use SwaggerBake\Lib\Utility\FileUtility;
+use SwaggerBake\Lib\Utility\SchemaDialectConverter;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -133,6 +134,9 @@ class Swagger
     /**
      * Returns OpenAPI 3.0 spec as a JSON string
      *
+     * With the `convertSchemaDialect` configuration enabled and an OpenAPI 3.1 or later base YAML, schemas are
+     * rendered in 3.1 syntax (see SchemaDialectConverter).
+     *
      * @return string
      */
     public function toString(): string
@@ -143,9 +147,22 @@ class Swagger
             new Event('SwaggerBake.beforeRender', $this),
         );
 
-        $json = json_encode($this->getArray(), $this->config->getJsonOptions());
+        $openApi = $this->getArray();
+        $json = json_encode($openApi, $this->config->getJsonOptions());
         if (!$json) {
             throw new SwaggerBakeRunTimeException('Error converting OpenAPI to JSON.');
+        }
+
+        if (
+            $this->config->isConvertSchemaDialect()
+            && SchemaDialectConverter::isRequiredFor($openApi['openapi'] ?? null)
+        ) {
+            // Decoding to objects keeps empty JSON objects ({}) apart from empty lists
+            $document = (new SchemaDialectConverter())->convert(json_decode($json, false));
+            $json = json_encode($document, $this->config->getJsonOptions());
+            if (!$json) {
+                throw new SwaggerBakeRunTimeException('Error converting OpenAPI to JSON.');
+            }
         }
 
         return $json;

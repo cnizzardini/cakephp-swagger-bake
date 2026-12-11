@@ -55,6 +55,13 @@ class Configuration
     protected bool $hotReload = false;
 
     /**
+     * @var bool Render schemas in the syntax of the `openapi` version declared in the base YAML. OpenAPI 3.1 and
+     *      later documents get type arrays instead of `nullable` and numeric `exclusiveMinimum`/`exclusiveMaximum`.
+     *      Off by default, which renders OpenAPI 3.0 syntax whatever the declared version.
+     */
+    protected bool $convertSchemaDialect = false;
+
+    /**
      * @var string Default exception schema in your OpenAPI YAML file.
      */
     protected string $exceptionSchema = 'Exception';
@@ -316,6 +323,25 @@ class Configuration
     public function setHotReload(bool $hotReload)
     {
         $this->hotReload = $hotReload;
+
+        return $this;
+    }
+
+    /**
+     * @return bool
+     */
+    public function isConvertSchemaDialect(): bool
+    {
+        return $this->convertSchemaDialect;
+    }
+
+    /**
+     * @param bool $convertSchemaDialect Render schemas in the syntax of the declared `openapi` version.
+     * @return $this
+     */
+    public function setConvertSchemaDialect(bool $convertSchemaDialect)
+    {
+        $this->convertSchemaDialect = $convertSchemaDialect;
 
         return $this;
     }
