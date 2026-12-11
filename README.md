@@ -410,8 +410,14 @@ documentation.
 
 ## Contribute
 
-Send pull requests to help improve this library. You can include SwaggerBake in your primary Cake project as a 
-local source to make developing easier:
+Send pull requests to help improve this library. Please note:
+
+- If the PR description looks like it was slopped together with AI, it will be closed immediately.
+- If the code looks like it was slopped together with AI, it will be closed immediately.
+
+We all use AI, but please put some craft on this before submitting it. My time is worth more than your prompt and vibes.
+
+You can include SwaggerBake in your primary Cake project as a local source to make developing easier:
 
 - Make a fork of this repository and clone it to your localhost
 
