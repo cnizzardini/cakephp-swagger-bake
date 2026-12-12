@@ -8,8 +8,9 @@ use SwaggerBake\Lib\OpenApi\Schema;
 use SwaggerBake\Lib\Utility\JsonSchemaUtility;
 
 /**
- * Applies changes made to a Schema after it was parsed from YAML to the schema as written, so keywords SwaggerBake
- * doesn't model survive.
+ * Writes changes made to a Schema after it was parsed from YAML (e.g. in a `SwaggerBake.beforeRender` listener) back
+ * into its original YAML definition. Only keywords that were added, changed or removed are touched, so keywords the
+ * Schema class has no property for (e.g. `additionalProperties` or `const`) are kept as written.
  */
 class SchemaDefinitionMerger
 {
