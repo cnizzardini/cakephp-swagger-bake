@@ -5,6 +5,7 @@ namespace SwaggerBake\Lib;
 
 use Cake\Event\Event;
 use Cake\Event\EventManager;
+use stdClass;
 use SwaggerBake\Lib\Attribute\OpenApiSchema;
 use SwaggerBake\Lib\Exception\SwaggerBakeRunTimeException;
 use SwaggerBake\Lib\Model\ModelScanner;
@@ -13,6 +14,7 @@ use SwaggerBake\Lib\OpenApi\Path;
 use SwaggerBake\Lib\OpenApi\RequestBody;
 use SwaggerBake\Lib\OpenApi\Schema;
 use SwaggerBake\Lib\Utility\FileUtility;
+use SwaggerBake\Lib\Utility\JsonSchemaUtility;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -57,7 +59,13 @@ class Swagger
      */
     public function build(): Swagger
     {
-        $this->array = (new OpenApiFromYaml())->build(Yaml::parseFile($this->config->getYml()));
+        // maps as objects keep empty maps (`{}`) apart from empty lists in schemas, which render as written
+        $document = Yaml::parseFile($this->config->getYml(), Yaml::PARSE_OBJECT_FOR_MAP);
+        $array = JsonSchemaUtility::toArrays($document);
+        $this->array = (new OpenApiFromYaml())->build(
+            is_array($array) ? $array : [],
+            $document instanceof stdClass ? $document : null,
+        );
 
         $xSwaggerBake = Yaml::parseFile(self::ASSETS . 'x-swagger-bake.yaml');
 

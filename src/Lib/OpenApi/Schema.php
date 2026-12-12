@@ -5,8 +5,11 @@ namespace SwaggerBake\Lib\OpenApi;
 
 use AllowDynamicProperties;
 use JsonSerializable;
+use stdClass;
 use SwaggerBake\Lib\Attribute\OpenApiSchema;
+use SwaggerBake\Lib\Schema\SchemaDefinitionMerger;
 use SwaggerBake\Lib\Utility\ArrayUtility;
+use SwaggerBake\Lib\Utility\JsonSchemaUtility;
 
 /**
  * Class Schema
@@ -19,6 +22,20 @@ use SwaggerBake\Lib\Utility\ArrayUtility;
 class Schema implements JsonSerializable, SchemaInterface
 {
     use SchemaTrait;
+
+    /**
+     * The schema as written in the base YAML file (maps as objects), see setYamlDefinition().
+     *
+     * @var \stdClass|bool|null
+     */
+    private stdClass|bool|null $yamlDefinition = null;
+
+    /**
+     * The modelled keywords, normalized, when the YAML definition was set. Later changes are applied against it.
+     *
+     * @var mixed
+     */
+    private mixed $yamlSnapshot = null;
 
     /**
      * @param string|null $title Title of the schema
@@ -61,16 +78,70 @@ class Schema implements JsonSerializable, SchemaInterface
     }
 
     /**
+     * Schemas defined in the base YAML file render as written, including keywords SwaggerBake doesn't model. If the
+     * schema was modified after parsing (e.g. in an event listener), only the changed keywords are applied to the
+     * YAML definition: changed values replace it, cleared ones are removed, and changed properties are merged one
+     * by one.
+     *
      * @return array
      */
     public function toArray(): array
+    {
+        $vars = $this->buildArray();
+        if ($this->yamlDefinition === null) {
+            return $vars;
+        }
+        if (is_bool($this->yamlDefinition)) {
+            // `true` accepts anything, like `{}`; `false` accepts nothing, like `{not: {}}`
+            $definition = $this->yamlDefinition ? new stdClass() : (object)['not' => new stdClass()];
+        } else {
+            $definition = JsonSchemaUtility::copy($this->yamlDefinition);
+        }
+
+        $current = JsonSchemaUtility::normalize($vars);
+        if ($current !== $this->yamlSnapshot) {
+            SchemaDefinitionMerger::apply($definition, (array)$this->yamlSnapshot, (array)$current, $vars);
+        }
+
+        return get_object_vars($definition);
+    }
+
+    /**
+     * Keeps the schema as written in the base YAML file, so it renders without losing keywords. Call it once the
+     * schema is built from that definition.
+     *
+     * @param \stdClass|bool $yamlDefinition The schema as parsed with `Yaml::PARSE_OBJECT_FOR_MAP`, so empty maps
+     *  stay apart from empty lists. A boolean schema (OpenAPI 3.1) renders as written while unmodified.
+     * @return $this
+     */
+    public function setYamlDefinition(stdClass|bool $yamlDefinition)
+    {
+        $this->yamlDefinition = is_bool($yamlDefinition) ? $yamlDefinition : JsonSchemaUtility::copy($yamlDefinition);
+        $this->yamlSnapshot = JsonSchemaUtility::normalize($this->buildArray());
+
+        return $this;
+    }
+
+    /**
+     * @return \stdClass|bool|null The schema as written in the base YAML file, or null if it wasn't defined there.
+     */
+    public function getYamlDefinition(): stdClass|bool|null
+    {
+        return JsonSchemaUtility::copy($this->yamlDefinition);
+    }
+
+    /**
+     * @return array
+     */
+    private function buildArray(): array
     {
         $vars = get_object_vars($this);
 
         // always unset
         $vars = ArrayUtility::removeKeysMatching(
             $vars,
-            ['name','refEntity','isPublic', 'refPath', 'visibility', 'isCustomSchema',],
+            ['name','refEntity','isPublic', 'refPath', 'visibility', 'isCustomSchema', 'yamlDefinition',
+                'yamlSnapshot',],
         );
 
         // must stay in this order to prevent https://github.com/cnizzardini/cakephp-swagger-bake/issues/30
@@ -97,7 +168,17 @@ class Schema implements JsonSerializable, SchemaInterface
      */
     public function jsonSerialize(): mixed
     {
-        return $this->toArray();
+        $vars = $this->toArray();
+        if ($this->yamlDefinition === null) {
+            return $vars;
+        }
+        $isUnmodified = JsonSchemaUtility::normalize($this->buildArray()) === $this->yamlSnapshot;
+        if (is_bool($this->yamlDefinition) && $isUnmodified) {
+            return $this->yamlDefinition;
+        }
+
+        // an empty schema (`{}`) is an object, not a list
+        return (object)$vars;
     }
 
     /**
@@ -206,7 +287,8 @@ class Schema implements JsonSerializable, SchemaInterface
 
         if ($property instanceof SchemaProperty && $property->isRequired()) {
             $this->required[$property->getName()] = $property->getName();
-        } elseif (isset($this->required[$property->getName()])) {
+        } elseif ($property instanceof SchemaProperty && isset($this->required[$property->getName()])) {
+            // a nested Schema can't mark itself required, so it keeps the list as it is
             unset($this->required[$property->getName()]);
         }
 

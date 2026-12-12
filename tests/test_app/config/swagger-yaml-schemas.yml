@@ -1,0 +1,104 @@
+openapi: 3.1.0
+info:
+  version: 1.0.0
+  title: YAML schemas
+paths: {}
+components:
+  schemas:
+    Holiday:
+      type: object
+      description: A public holiday
+      properties:
+        date:
+          type: string
+          format: date
+      required:
+        - date
+      additionalProperties: false
+    HolidayList:
+      type: object
+      properties:
+        holidays:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/Holiday'
+        note:
+          type: [string, 'null']
+          examples:
+            - Public holidays only
+        count:
+          type: integer
+          minimum: 0
+          maximum: 366
+          exclusiveMinimum: -1
+        source:
+          const: generated
+        tracker:
+          oneOf:
+            - $ref: '#/components/schemas/Holiday'
+            - type: 'null'
+        staff_member:
+          type: object
+          properties:
+            id:
+              type: [integer, 'null']
+            name:
+              type: string
+          required:
+            - id
+            - name
+      required:
+        - holidays
+        - note
+    Anything:
+      type: object
+      properties: {}
+      additionalProperties: true
+    NullableName:
+      type: [string, 'null']
+    Empty: {}
+    Union:
+      oneOf:
+        - type: string
+        - type: integer
+    Literals:
+      type: object
+      properties:
+        settings:
+          type: object
+          const: {}
+          default: {}
+        choice:
+          enum:
+            - {}
+            - []
+        payload:
+          const:
+            items: []
+            properties: []
+          examples:
+            - not: {}
+        not:
+          type: string
+        items:
+          type: array
+          items: {}
+        nothing:
+          type: 'null'
+        mixed:
+          type: [string, boolean, 'null']
+    BooleanSubschemas:
+      type: object
+      not: false
+      properties:
+        anything: true
+        never: false
+        tuple:
+          type: array
+          items: false
+          prefixItems:
+            - true
+            - type: string
+      additionalProperties: false
+    AnyValue: true
+    NoValue: false
